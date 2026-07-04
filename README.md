@@ -62,6 +62,12 @@ make test-poly  # Poly/ML
 make example    # build + run the demo
 ```
 
+`OP_ADD`/`OP_SUB` operands are parsed with a bounded 32-bit check, so a large
+untrusted operand can never raise `Overflow`. This keeps behaviour identical
+across MLton (32-bit `int`) and Poly/ML (63-bit `int`): an operand outside the
+32-bit range fails the script (`eval` returns `NONE`), just like a non-numeric
+operand. Test output is byte-identical under both compilers.
+
 ## License
 
 MIT

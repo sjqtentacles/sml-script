@@ -19,6 +19,17 @@ struct
   type script = opcode list
   type stack  = string list
 
+  (* Parse a numeric operand via IntInf and bound to 32-bit so a large untrusted
+     operand never raises Overflow (Int.fromString does past 2^31 on 32-bit
+     MLton, but not on 63-bit Poly/ML — a crash and a cross-compiler
+     divergence). Out of range is NONE, so the script fails as with any
+     non-numeric operand. *)
+  fun intOperand s =
+    case IntInf.fromString s of
+        SOME n => if n >= ~2147483648 andalso n <= 2147483647
+                  then SOME (IntInf.toInt n) else NONE
+      | NONE => NONE
+
   (* Simple hash for OP_HASH160: just a rolling hash of the input *)
   fun hash160 (s : string) : string =
     let
@@ -74,14 +85,14 @@ struct
             | OP_ADD =>
                 (case stk of
                   a :: b :: rest2 =>
-                    (case (Int.fromString a, Int.fromString b) of
+                    (case (intOperand a, intOperand b) of
                       (SOME x, SOME y) => run rest (Int.toString (x + y) :: rest2)
                     | _ => NONE)
                 | _ => NONE)
             | OP_SUB =>
                 (case stk of
                   a :: b :: rest2 =>
-                    (case (Int.fromString a, Int.fromString b) of
+                    (case (intOperand a, intOperand b) of
                       (SOME x, SOME y) => run rest (Int.toString (x - y) :: rest2)
                     | _ => NONE)
                 | _ => NONE)

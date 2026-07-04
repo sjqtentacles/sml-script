@@ -26,6 +26,31 @@ struct
       Harness.check "add" (eval [OP_PUSH "3", OP_PUSH "4", OP_ADD] [] = SOME ["7"]);
       Harness.check "sub" (eval [OP_PUSH "3", OP_PUSH "10", OP_SUB] [] = SOME ["7"]);
 
+      (* Int.fromString raises Overflow past 2^31 on MLton (32-bit int) but not
+         on Poly/ML (63-bit int): a crash AND a byte-identical divergence. An
+         oversized numeric operand must fail the script (eval => NONE, the
+         documented failure), never raise Overflow. *)
+      Harness.section "OP_ADD/OP_SUB overflow guard";
+      let
+        fun outcome thunk =
+          (thunk (); "ran") handle Overflow => "overflow" | _ => "other"
+      in
+        (* 2^31 (2147483648) — the boundary that overflows 32-bit int. *)
+        Harness.check "add oversized operand never raises Overflow"
+          (outcome (fn () => eval [OP_PUSH "2147483648", OP_PUSH "1", OP_ADD] []) = "ran");
+        Harness.check "add oversized first operand -> NONE"
+          (eval [OP_PUSH "2147483648", OP_PUSH "1", OP_ADD] [] = NONE);
+        Harness.check "add oversized second operand -> NONE"
+          (eval [OP_PUSH "1", OP_PUSH "2147483648", OP_ADD] [] = NONE);
+        Harness.check "sub oversized operand never raises Overflow"
+          (outcome (fn () => eval [OP_PUSH "999999999999", OP_PUSH "1", OP_SUB] []) = "ran");
+        Harness.check "sub 12-digit operand -> NONE"
+          (eval [OP_PUSH "999999999999", OP_PUSH "1", OP_SUB] [] = NONE);
+        (* In-range operands still evaluate normally. *)
+        Harness.check "add in-range still works"
+          (eval [OP_PUSH "1000000", OP_PUSH "2000000", OP_ADD] [] = SOME ["3000000"])
+      end;
+
       Harness.section "OP_RETURN";
       Harness.check "return fails" (eval [OP_PUSH "x", OP_RETURN] [] = NONE);
 
