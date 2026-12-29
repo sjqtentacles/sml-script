@@ -66,7 +66,8 @@ make example    # build + run the demo
 untrusted operand can never raise `Overflow`. This keeps behaviour identical
 across MLton (32-bit `int`) and Poly/ML (63-bit `int`): an operand outside the
 32-bit range fails the script (`eval` returns `NONE`), just like a non-numeric
-operand. Test output is byte-identical under both compilers.
+operand. A number is an optional `-` followed by digits. A result may leave the
+32-bit range; it is then not usable as an operand. Test output is byte-identical under both compilers.
 
 ## License
 

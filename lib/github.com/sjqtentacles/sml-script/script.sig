@@ -27,7 +27,9 @@ sig
   val p2pk  : string -> script   (* Pay-to-public-key: push pubkey + OP_CHECKSIG *)
   val p2pkh : string -> script   (* Pay-to-pubkey-hash: OP_DUP OP_HASH160 push-hash OP_EQUALVERIFY OP_CHECKSIG *)
 
-  (* Simple serialization: space-separated opcode names *)
+  (* Simple serialization: space-separated opcode names. Push data follows
+     "PUSH:", with '%' and anything that is not visible ASCII as %HH.
+     deserialize accepts any whitespace between names. *)
   val serialize   : script -> string
   val deserialize : string -> script option
 end

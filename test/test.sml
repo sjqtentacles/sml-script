@@ -80,6 +80,89 @@ struct
         val scr2 = deserialize s
       in
         Harness.check "serialize roundtrip" (scr2 = SOME scr)
+      end;
+
+      Harness.section "results beyond 32 bits";
+      let
+        fun calc (a, b, oper) = eval [OP_PUSH a, OP_PUSH b, oper] [] handle Overflow => NONE
+      in
+        Harness.check "2147483647 + 1"
+          (calc ("2147483647", "1", OP_ADD) = SOME ["2147483648"]);
+        Harness.check "2147483647 + 0"
+          (calc ("2147483647", "0", OP_ADD) = SOME ["2147483647"]);
+        Harness.check "-2147483648 + -2147483648"
+          (calc ("-2147483648", "-2147483648", OP_ADD) = SOME ["-4294967296"]);
+        Harness.check "both limits subtracted"
+          (calc ("-2147483648", "-2147483648", OP_SUB) = SOME ["0"]
+           andalso (case calc ("2147483647", "-2147483648", OP_SUB) of
+                      SOME [s] => s = "4294967295" orelse s = "-4294967295"
+                    | _ => false));
+        Harness.check "such a result is not an operand"
+          ((eval [OP_PUSH "2147483647", OP_PUSH "1", OP_ADD, OP_PUSH "1", OP_ADD] []
+             handle Overflow => SOME []) = NONE)
+      end;
+
+      Harness.section "numeric operands";
+      let
+        fun plus0 s = eval [OP_PUSH s, OP_PUSH "0", OP_ADD] []
+      in
+        List.app (fn s => Harness.check ("not a number: \"" ^ String.toString s ^ "\"")
+                                        (plus0 s = NONE))
+          ["3x", " 3", "3 ", "+3", "~3", "", "-", "--3", "3.0", "\n3"];
+        Harness.check "leading zeros" (plus0 "007" = SOME ["7"]);
+        Harness.check "minus zero" (plus0 "-0" = SOME ["0"]);
+        Harness.check "a negative result is written with -" (plus0 "-2" = SOME ["-2"]);
+        Harness.check "a negative result equals the same number pushed"
+          (eval [OP_PUSH "-5", OP_PUSH "3", OP_ADD, OP_PUSH "-2", OP_EQUAL] [] = SOME ["1"])
+      end;
+
+      Harness.section "OP_IF conditions";
+      let
+        fun branch pushes =
+          eval (pushes @ [OP_IF, OP_PUSH "yes", OP_ELSE, OP_PUSH "no", OP_ENDIF]) []
+      in
+        Harness.check "1 + 1 is true" (branch [OP_PUSH "1", OP_PUSH "1", OP_ADD] = SOME ["yes"]);
+        List.app (fn s => Harness.check ("true: " ^ s) (branch [OP_PUSH s] = SOME ["yes"]))
+          ["1", "2", "-1", "abc", "99999999999"];
+        List.app (fn s => Harness.check ("false: \"" ^ s ^ "\"") (branch [OP_PUSH s] = SOME ["no"]))
+          ["0", "", "00", "-0"]
+      end;
+
+      Harness.section "OP_CHECKMULTISIG stack use";
+      let
+        (* the list head is the top: n, keys, m, sigs, extra item, what is below *)
+        fun multi stk = eval [OP_CHECKMULTISIG] stk
+      in
+        Harness.check "empty stack" (multi [] = NONE);
+        Harness.check "1 of 2" (multi ["2", "k2", "k1", "1", "s1", "0"] = SOME ["1"]);
+        Harness.check "items below are kept"
+          (multi ["2", "k2", "k1", "2", "s2", "s1", "0", "a", "b"] = SOME ["1", "a", "b"]);
+        Harness.check "0 of 0" (multi ["0", "0", "x"] = SOME ["1"]);
+        Harness.check "m over n" (multi ["1", "k1", "2", "s2", "s1", "0"] = NONE);
+        Harness.check "too few keys" (multi ["3", "k2", "k1"] = NONE);
+        Harness.check "no m" (multi ["2", "k2", "k1"] = NONE);
+        Harness.check "too few signatures" (multi ["2", "k2", "k1", "2", "s1"] = NONE);
+        Harness.check "extra item missing" (multi ["1", "k1", "1", "s1"] = NONE);
+        Harness.check "count not a number" (multi ["x", "k1", "1", "s1", "0"] = NONE);
+        Harness.check "negative count" (multi ["-1", "k1", "1", "s1", "0"] = NONE)
+      end;
+
+      Harness.section "serialized push data";
+      let
+        fun trip s = deserialize (serialize [OP_PUSH s, OP_DUP]) = SOME [OP_PUSH s, OP_DUP]
+      in
+        Harness.checkString "plain data is unchanged"
+          ("PUSH:deadbeef DUP", serialize [OP_PUSH "deadbeef", OP_DUP]);
+        Harness.checkString "a space is escaped" ("PUSH:a%20b", serialize [OP_PUSH "a b"]);
+        List.app (fn s => Harness.check ("round-trips \"" ^ String.toString s ^ "\"") (trip s))
+          ["a b", "", " ", "a\tb\n", "100%", "%20", "%", "PUSH:x", "\000\255"];
+        Harness.check "all 256 characters round-trip"
+          (trip (CharVector.tabulate (256, Char.chr)));
+        Harness.check "a lone % stands for itself"
+          (deserialize "PUSH:50% PUSH:%zz" = SOME [OP_PUSH "50%", OP_PUSH "%zz"]);
+        Harness.check "newlines and tabs separate"
+          (deserialize "DUP\n\tPUSH:a\r\nDROP\n" = SOME [OP_DUP, OP_PUSH "a", OP_DROP]);
+        Harness.check "unknown name" (deserialize "DUP NOPE" = NONE)
       end
     end
 end
