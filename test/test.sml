@@ -24,7 +24,9 @@ struct
 
       Harness.section "OP_ADD and OP_SUB";
       Harness.check "add" (eval [OP_PUSH "3", OP_PUSH "4", OP_ADD] [] = SOME ["7"]);
-      Harness.check "sub" (eval [OP_PUSH "3", OP_PUSH "10", OP_SUB] [] = SOME ["7"]);
+      Harness.check "sub" (eval [OP_PUSH "3", OP_PUSH "10", OP_SUB] [] = SOME ["-7"]);
+      Harness.check "sub takes the top from the item below" (eval [OP_PUSH "10", OP_PUSH "3", OP_SUB] [] = SOME ["7"]);
+      Harness.check "sub on an initial stack, top first" (eval [OP_SUB] ["3", "10", "x"] = SOME ["7", "x"]);
 
       (* Int.fromString raises Overflow past 2^31 on MLton (32-bit int) but not
          on Poly/ML (63-bit int): a crash AND a byte-identical divergence. An
@@ -68,9 +70,11 @@ struct
       Harness.section "P2PK template";
       let
         val scr = p2pk "mypubkey"
-        val result = eval scr ["mysig", "mypubkey"]
+        val result = eval scr ["mysig"]
       in
-        Harness.check "p2pk eval" (result = SOME ["1"])
+        Harness.check "p2pk eval" (result = SOME ["1"]);
+        Harness.check "p2pk pushes the key" (scr = [OP_PUSH "mypubkey", OP_CHECKSIG]);
+        Harness.check "p2pk without a signature fails" (eval scr [] = NONE)
       end;
 
       Harness.section "serialize / deserialize";
@@ -94,9 +98,8 @@ struct
           (calc ("-2147483648", "-2147483648", OP_ADD) = SOME ["-4294967296"]);
         Harness.check "both limits subtracted"
           (calc ("-2147483648", "-2147483648", OP_SUB) = SOME ["0"]
-           andalso (case calc ("2147483647", "-2147483648", OP_SUB) of
-                      SOME [s] => s = "4294967295" orelse s = "-4294967295"
-                    | _ => false));
+           andalso calc ("2147483647", "-2147483648", OP_SUB) = SOME ["4294967295"]
+           andalso calc ("-2147483648", "2147483647", OP_SUB) = SOME ["-4294967295"]);
         Harness.check "such a result is not an operand"
           ((eval [OP_PUSH "2147483647", OP_PUSH "1", OP_ADD, OP_PUSH "1", OP_ADD] []
              handle Overflow => SOME []) = NONE)

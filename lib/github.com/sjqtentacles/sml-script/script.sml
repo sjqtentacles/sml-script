@@ -122,10 +122,11 @@ struct
                     | _ => NONE)
                 | _ => NONE)
             | OP_SUB =>
+                (* the top item is subtracted from the one below it *)
                 (case stk of
                   a :: b :: rest2 =>
                     (case (intOperand a, intOperand b) of
-                      (SOME x, SOME y) => run rest (numeral (x - y) :: rest2)
+                      (SOME x, SOME y) => run rest (numeral (y - x) :: rest2)
                     | _ => NONE)
                 | _ => NONE)
             | OP_IF =>
@@ -175,7 +176,7 @@ struct
       run script initStack
     end
 
-  fun p2pk (_ : string) = [OP_CHECKSIG]
+  fun p2pk pubkey = [OP_PUSH pubkey, OP_CHECKSIG]
 
   fun p2pkh pubkeyHash =
     [OP_DUP, OP_HASH160, OP_PUSH pubkeyHash, OP_EQUALVERIFY, OP_CHECKSIG]
