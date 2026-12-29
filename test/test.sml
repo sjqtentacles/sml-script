@@ -77,6 +77,16 @@ struct
         Harness.check "p2pk without a signature fails" (eval scr [] = NONE)
       end;
 
+      Harness.section "README usage";
+      let
+        val lock = p2pkh "83E10AF3"
+      in
+        Harness.check "p2pkh accepts the key" (eval lock ["mypubkey", "mysig"] = SOME ["1"]);
+        Harness.check "the key must be on top" (eval lock ["mysig", "mypubkey"] = NONE);
+        Harness.checkString "serialize"
+          ("PUSH:hello DUP EQUAL", serialize [OP_PUSH "hello", OP_DUP, OP_EQUAL])
+      end;
+
       Harness.section "serialize / deserialize";
       let
         val scr = [OP_DUP, OP_HASH160, OP_PUSH "abc", OP_EQUALVERIFY, OP_CHECKSIG]
