@@ -14,12 +14,14 @@ smlpkg sync
 ## Usage
 
 ```sml
-(* Build a P2PKH locking script: OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG *)
-val lock = Script.p2pkh "a9b7f3c2d1e4"
+(* Build a P2PKH locking script: OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG.
+   "83E10AF3" is what OP_HASH160 gives here for "mypubkey". *)
+val lock = Script.p2pkh "83E10AF3"
 
-(* Evaluate with an unlocking stack [<sig>, <pubkey>] *)
-val result = Script.eval lock ["deadbeef", "a9b7f3c2d1e4"]
-(* => SOME [] on success, NONE on failure *)
+(* Evaluate with an unlocking stack. The head of the list is the top of the
+   stack, so the public key comes before the signature. *)
+val result = Script.eval lock ["mypubkey", "mysig"]
+(* => SOME ["1"]; NONE if the key does not match the hash *)
 
 (* Inline script construction *)
 val script : Script.script =
@@ -29,9 +31,18 @@ val script : Script.script =
   ]
 
 (* Serialise / deserialise *)
-val s   = Script.serialize script     (* "OP_PUSH hello OP_DUP OP_EQUAL" *)
+val s   = Script.serialize script     (* "PUSH:hello DUP EQUAL" *)
 val s'  = Script.deserialize s        (* SOME [...] *)
 ```
+
+## Not real cryptography
+
+This is a model of the stack machine, not a script verifier:
+
+- `OP_CHECKSIG` and `OP_CHECKMULTISIG` are stubs. They take their operands off
+  the stack and always push `"1"`; no signature is checked.
+- `OP_HASH160` is a 32-bit rolling hash written as 1 to 8 hex digits, not
+  RIPEMD-160 of SHA-256.
 
 ## Example
 
